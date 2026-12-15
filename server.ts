@@ -263,10 +263,12 @@ if (process.env.NODE_ENV !== 'production') {
   });
   app.use(vite.middlewares);
 } else {
-  const distDir = path.resolve(rootDir, 'dist');
-  app.use(express.static(distDir));
+  const publicDir = path.resolve(rootDir, 'public');
+
+  app.use(express.static(publicDir));
+
   app.get('*', (_req, res) => {
-    const indexFile = path.resolve(distDir, 'index.html');
+    const indexFile = path.resolve(publicDir, 'index.html');
     if (fs.existsSync(indexFile)) {
       res.sendFile(indexFile);
     } else {

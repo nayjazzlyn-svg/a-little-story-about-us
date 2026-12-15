@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "LetterResponse": {
+      "title": "LetterResponse",
+      "description": "Jawaban akhir Aca beserta balasan interaktif di Chapter 1 dan pesan pribadinya untuk Al.",
+      "type": "object",
+      "properties": {
+        "responseId": {
+          "type": "string",
+          "description": "ID unik untuk setiap jawaban yang dikirim.",
+          "minLength": 12,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Nama penerima surat.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "abunReply": {
+          "type": "string",
+          "description": "Balasan Aca saat adegan chat interaktif 'Aca, mana Abunnya?' di Chapter 1.",
+          "maxLength": 500
+        },
+        "choice": {
+          "type": "string",
+          "description": "Pilihan jawaban akhir Aca.",
+          "enum": ["YES", "NOT_READY"]
+        },
+        "wishlist": {
+          "type": "string",
+          "description": "Wishlist bersama jika memilih YES.",
+          "maxLength": 2000
+        },
+        "firstActivity": {
+          "type": "string",
+          "description": "Aktivitas pertama yang ingin dilakukan bersama Al jika memilih YES.",
+          "maxLength": 500
+        },
+        "personalMessage": {
+          "type": "string",
+          "description": "Pesan pribadi tambahan untuk Al.",
+          "maxLength": 2000
+        },
+        "notReadyResponse": {
+          "type": "string",
+          "description": "Tanggapan jujur Aca ke depannya jika memilih NOT_READY.",
+          "maxLength": 3000
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat jawaban dikirim."
+        },
+        "isRead": {
+          "type": "boolean",
+          "description": "Status apakah jawaban sudah dibaca oleh Al."
+        }
+      },
+      "required": [
+        "responseId",
+        "recipientName",
+        "abunReply",
+        "choice",
+        "wishlist",
+        "firstActivity",
+        "personalMessage",
+        "notReadyResponse",
+        "submittedAt",
+        "isRead"
+      ]
+    },
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Profil admin yang diizinkan membuka dashboard pribadi Al.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID milik admin.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email terverifikasi milik admin.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan admin.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp server saat akses admin dicatat."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/responses/{responseId}": {
+      "schema": {
+        "$ref": "#/entities/LetterResponse"
+      },
+      "description": "Jawaban yang dikirim oleh Aca. Pengunjung hanya bisa mengirim jawaban valid baru; hanya Al (admin) yang bisa membaca atau menghapus."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminProfile"
+      },
+      "description": "Daftar admin resmi untuk dashboard pribadi Al."
+    }
+  }
+}

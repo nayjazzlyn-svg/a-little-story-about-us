@@ -1,0 +1,6 @@
+{
+  "name": "A Little Story About Us",
+  "description": "A romantic interactive digital love letter and story from Al to Aca.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

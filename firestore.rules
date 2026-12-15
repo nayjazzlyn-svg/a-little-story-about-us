@@ -1,0 +1,147 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access unless explicitly matched and permitted.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'nayjazzlyn@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidLetterResponse(data, responseId) {
+      return data.keys().hasAll([
+          'responseId',
+          'recipientName',
+          'abunReply',
+          'choice',
+          'wishlist',
+          'firstActivity',
+          'personalMessage',
+          'notReadyResponse',
+          'submittedAt',
+          'isRead'
+        ])
+        && data.keys().hasOnly([
+          'responseId',
+          'recipientName',
+          'abunReply',
+          'choice',
+          'wishlist',
+          'firstActivity',
+          'personalMessage',
+          'notReadyResponse',
+          'submittedAt',
+          'isRead'
+        ])
+        && data.responseId is string
+        && data.responseId == responseId
+        && data.responseId.size() >= 12
+        && data.responseId.size() <= 128
+        && data.responseId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.recipientName is string
+        && data.recipientName.size() >= 1
+        && data.recipientName.size() <= 60
+        && data.abunReply is string
+        && data.abunReply.size() <= 500
+        && data.choice is string
+        && data.choice in ['YES', 'NOT_READY']
+        && data.wishlist is string
+        && data.wishlist.size() <= 2000
+        && data.firstActivity is string
+        && data.firstActivity.size() <= 500
+        && data.personalMessage is string
+        && data.personalMessage.size() <= 2000
+        && data.notReadyResponse is string
+        && data.notReadyResponse.size() <= 3000
+        && data.submittedAt is timestamp
+        && data.isRead is bool
+        && (
+          (data.choice == 'YES'
+            && data.notReadyResponse.size() == 0
+            && (data.wishlist.size() > 0 || data.firstActivity.size() > 0 || data.personalMessage.size() > 0))
+          || (data.choice == 'NOT_READY'
+            && data.wishlist.size() == 0
+            && data.firstActivity.size() == 0
+            && data.notReadyResponse.size() >= 1)
+        );
+    }
+
+    function isValidAdminProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt'])
+        && data.uid is string
+        && data.uid == uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    match /responses/{responseId} {
+      allow get: if isAdmin() && isValidId(responseId);
+      allow list: if isAdmin();
+      allow create: if isValidId(responseId)
+        && responseId.size() >= 12
+        && isValidLetterResponse(incoming(), responseId)
+        && incoming().submittedAt == request.time
+        && incoming().isRead == false;
+      allow update: if isAdmin()
+        && isValidId(responseId)
+        && isValidLetterResponse(incoming(), responseId)
+        && incoming().responseId == existing().responseId
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isAdmin() && isValidId(responseId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(uid)
+        && isValidAdminProfile(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update: if isBootstrappedAdmin()
+        && isValidId(uid)
+        && isValidAdminProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+  }
+}

@@ -147,139 +147,139 @@ function getClientIp(req: Request): string {
   return req.ip || 'unknown';
 }
 
-async function startServer() {
-  const app = express();
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '16kb' }));
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '16kb' }));
 
-  app.use('/api/auth', (_req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store');
-    next();
-  });
+app.use('/api/auth', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
-  app.post('/api/auth/verify-code', (req: Request, res: Response) => {
-    const now = Date.now();
-    pruneMaps(now);
+app.post('/api/auth/verify-code', (req: Request, res: Response) => {
+  const now = Date.now();
+  pruneMaps(now);
 
-    const ip = getClientIp(req);
-    const recent = loginAttempts.get(ip) ?? [];
-    if (recent.length >= RATE_LIMIT_MAX_ATTEMPTS) {
-      res.status(429).json({
-        ok: false,
-        message: 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.',
-      });
-      return;
-    }
-
-    const rawCode = req.body?.code;
-    if (typeof rawCode !== 'string') {
-      res.status(400).json({
-        ok: false,
-        message: 'Kata sandi tidak sesuai. Coba lagi.',
-      });
-      return;
-    }
-
-    const candidate = rawCode.trim();
-    if (candidate.length === 0 || candidate.length > 64) {
-      recent.push(now);
-      loginAttempts.set(ip, recent);
-      res.status(401).json({
-        ok: false,
-        message: 'Kata sandi tidak sesuai. Coba lagi.',
-      });
-      return;
-    }
-
-    const role = verifyRoleCode(candidate);
-    if (!role) {
-      recent.push(now);
-      loginAttempts.set(ip, recent);
-      res.status(401).json({
-        ok: false,
-        message: 'Kata sandi tidak sesuai. Coba lagi.',
-      });
-      return;
-    }
-
-    loginAttempts.delete(ip);
-    const claims: SessionClaims = {
-      role,
-      jti: crypto.randomUUID(),
-      iat: now,
-      exp: now + SESSION_TTL_MS,
-    };
-    const token = signToken(claims);
-    res.status(200).json({
-      ok: true,
-      role,
-      token,
-      expiresAt: claims.exp,
+  const ip = getClientIp(req);
+  const recent = loginAttempts.get(ip) ?? [];
+  if (recent.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+    res.status(429).json({
+      ok: false,
+      message: 'Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.',
     });
-  });
-
-  app.get('/api/auth/session', (req: Request, res: Response) => {
-    const now = Date.now();
-    pruneMaps(now);
-
-    const token = extractBearerToken(req);
-    if (!token) {
-      res.status(401).json({ ok: false });
-      return;
-    }
-
-    const claims = verifyToken(token);
-    if (!claims) {
-      res.status(401).json({ ok: false });
-      return;
-    }
-
-    res.status(200).json({
-      ok: true,
-      role: claims.role,
-      expiresAt: claims.exp,
-    });
-  });
-
-  app.post('/api/auth/logout', (req: Request, res: Response) => {
-    const now = Date.now();
-    pruneMaps(now);
-
-    const token = extractBearerToken(req);
-    if (token) {
-      const claims = verifyToken(token);
-      if (claims) {
-        revokedTokens.set(claims.jti, claims.exp);
-      }
-    }
-    res.status(200).json({ ok: true });
-  });
-
-  const rootDir = import.meta.dirname;
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(rootDir, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexFile = path.resolve(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
-      } else {
-        res.status(404).send('Build output not found.');
-      }
-    });
+    return;
   }
 
+  const rawCode = req.body?.code;
+  if (typeof rawCode !== 'string') {
+    res.status(400).json({
+      ok: false,
+      message: 'Kata sandi tidak sesuai. Coba lagi.',
+    });
+    return;
+  }
+
+  const candidate = rawCode.trim();
+  if (candidate.length === 0 || candidate.length > 64) {
+    recent.push(now);
+    loginAttempts.set(ip, recent);
+    res.status(401).json({
+      ok: false,
+      message: 'Kata sandi tidak sesuai. Coba lagi.',
+    });
+    return;
+  }
+
+  const role = verifyRoleCode(candidate);
+  if (!role) {
+    recent.push(now);
+    loginAttempts.set(ip, recent);
+    res.status(401).json({
+      ok: false,
+      message: 'Kata sandi tidak sesuai. Coba lagi.',
+    });
+    return;
+  }
+
+  loginAttempts.delete(ip);
+  const claims: SessionClaims = {
+    role,
+    jti: crypto.randomUUID(),
+    iat: now,
+    exp: now + SESSION_TTL_MS,
+  };
+  const token = signToken(claims);
+  res.status(200).json({
+    ok: true,
+    role,
+    token,
+    expiresAt: claims.exp,
+  });
+});
+
+app.get('/api/auth/session', (req: Request, res: Response) => {
+  const now = Date.now();
+  pruneMaps(now);
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ ok: false });
+    return;
+  }
+
+  const claims = verifyToken(token);
+  if (!claims) {
+    res.status(401).json({ ok: false });
+    return;
+  }
+
+  res.status(200).json({
+    ok: true,
+    role: claims.role,
+    expiresAt: claims.exp,
+  });
+});
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  const now = Date.now();
+  pruneMaps(now);
+
+  const token = extractBearerToken(req);
+  if (token) {
+    const claims = verifyToken(token);
+    if (claims) {
+      revokedTokens.set(claims.jti, claims.exp);
+    }
+  }
+  res.status(200).json({ ok: true });
+});
+
+const rootDir = import.meta.dirname;
+if (process.env.NODE_ENV !== 'production') {
+  const { createServer: createViteServer } = await import('vite');
+  const vite = await createViteServer({
+    server: { middlewareMode: true },
+    appType: 'spa',
+  });
+  app.use(vite.middlewares);
+} else {
+  const distDir = path.resolve(rootDir, 'dist');
+  app.use(express.static(distDir));
+  app.get('*', (_req, res) => {
+    const indexFile = path.resolve(distDir, 'index.html');
+    if (fs.existsSync(indexFile)) {
+      res.sendFile(indexFile);
+    } else {
+      res.status(404).send('Build output not found.');
+    }
+  });
+}
+
+export default app;
+
+if (process.env.VERCEL !== '1') {
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });
 }
-
-void startServer();
